@@ -3,11 +3,7 @@ import { MAX_INPUT_LENGTH } from '../config.js';
 import { buildCacheKey } from '../schemas/explain.js';
 
 function getClientIp(req) {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.length > 0) {
-    return forwarded.split(',')[0].trim();
-  }
-  return req.socket?.remoteAddress || 'unknown';
+  return req.ip || req.socket?.remoteAddress || 'unknown';
 }
 
 export function createExplainRouter({ cache, explainer }) {
@@ -57,7 +53,7 @@ export function createExplainRouter({ cache, explainer }) {
       return res.status(result.status).json({ error: result.error });
     }
 
-    cache.set(cacheKey, result.data);
+    await cache.set(cacheKey, result.data);
     return res.json(result.data);
   });
 

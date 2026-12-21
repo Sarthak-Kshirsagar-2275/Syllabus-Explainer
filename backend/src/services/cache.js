@@ -41,15 +41,17 @@ export function createCacheService() {
     }
   }
 
-  function set(cacheKey, payload) {
+  async function set(cacheKey, payload) {
     if (!redis) return;
-    withTimeout(
-      redis.set(cacheKey, payload, { ex: CACHE_TTL_SECONDS }),
-      REDIS_TIMEOUT_MS,
-      'Redis set'
-    ).catch((error) => {
+    try {
+      await withTimeout(
+        redis.set(cacheKey, payload, { ex: CACHE_TTL_SECONDS }),
+        REDIS_TIMEOUT_MS,
+        'Redis set'
+      );
+    } catch (error) {
       console.error('Redis cache write failed:', error.message);
-    });
+    }
   }
 
   async function checkRateLimit(clientId, now = Date.now()) {
@@ -59,18 +61,17 @@ export function createCacheService() {
 
     if (redis) {
       try {
-        const count = await withTimeout(redis.incr(redisKey), REDIS_TIMEOUT_MS, 'Redis rate limit');
-        if (count === 1) {
-          await withTimeout(
-            redis.expire(redisKey, RATE_LIMIT_WINDOW_SECONDS + 5),
-            REDIS_TIMEOUT_MS,
-            'Redis rate limit expire'
-          );
+        const pipeline = redis.pipeline();
+        pipeline.incr(redisKey);
+        pipeline.expire(redisKey, RATE_LIMIT_WINDOW_SECONDS + 5, 'NX');
+        const results = await withTimeout(pipeline.exec(), REDIS_TIMEOUT_MS, 'Redis rate limit');
+        const count = Number(results?.[0]);
+        if (Number.isFinite(count)) {
+          return {
+            allowed: count <= RATE_LIMIT_MAX_REQUESTS,
+            retryAfter: RATE_LIMIT_WINDOW_SECONDS,
+          };
         }
-        return {
-          allowed: count <= RATE_LIMIT_MAX_REQUESTS,
-          retryAfter: RATE_LIMIT_WINDOW_SECONDS,
-        };
       } catch (error) {
         console.error('Redis rate limit unavailable, falling back to memory:', error.message);
       }

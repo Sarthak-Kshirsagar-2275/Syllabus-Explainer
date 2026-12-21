@@ -154,7 +154,7 @@ function restoreAfterError() {
     renderStatusPanel(
       '!',
       'We could not load an explanation.',
-      'Check the message below and try again.'
+      'Check the error message in the Input panel and try again.'
     );
     copyButton.hidden = true;
   }

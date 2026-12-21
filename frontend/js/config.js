@@ -7,6 +7,6 @@ export const API_URL = isLocalHost
 
 export const THREE_CDN_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
 export const THREE_SRI = 'sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu';
-export const REQUEST_TIMEOUT_MS = 20_000;
+export const REQUEST_TIMEOUT_MS = 18_000;
 export const MAX_INPUT_LENGTH = 12_000;
 export const WARN_INPUT_LENGTH = 11_000;
