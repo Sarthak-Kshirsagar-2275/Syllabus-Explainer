@@ -22,7 +22,7 @@ function parseRetryAfterMs(error) {
   const header = error?.headers?.get?.('retry-after') ?? error?.headers?.['retry-after'];
   const seconds = Number(header);
   if (Number.isFinite(seconds) && seconds > 0) {
-    return Math.min(seconds * 1000, 3_000);
+    return Math.min(seconds * 1000, 1_200);
   }
   return null;
 }

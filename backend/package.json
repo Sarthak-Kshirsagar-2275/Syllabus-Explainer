@@ -7,7 +7,7 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "node --test",
-    "check": "node --check server.js && node --check src/config.js && node --check src/schemas/explain.js && node --check src/services/cache.js && node --check src/services/explainer.js && node --check src/routes/explain.js"
+    "check": "node --check server.js && node --check src/config.js && node --check src/schemas/explain.js && node --check src/services/cache.js && node --check src/services/explainer.js && node --check src/routes/explain.js && node --check test/explain.test.js && node --check ../frontend/js/config.js && node --check ../frontend/js/api.js && node --check ../frontend/js/formatter.js && node --check ../frontend/js/sceneManager.js && node --check ../frontend/js/main.js"
   },
   "dependencies": {
     "@upstash/redis": "^1.39.0",
