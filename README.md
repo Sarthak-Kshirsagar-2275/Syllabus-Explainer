@@ -1,44 +1,66 @@
 # Syllabus Explainer
 
-A full stack educational application designed to break down complex university lecture topics into clear and memorable explanations.
+A calm, full-stack educational web app that turns confusing university lecture topics into clear, structured 5-point explanations — with an optional interactive 3D spatial model when a topic maps to a physical geometry.
 
 ## Architecture Overview
 
-The system utilizes a modern serverless pipeline for high availability and low latency.
+1. **Frontend (`frontend/`)**
+   Native HTML, CSS, and ES modules (`config.js`, `api.js`, `formatter.js`, `sceneManager.js`, `main.js`).
+   - Safe DOM rendering (`document.createElement` + `textContent`) with semantic `<ul>`/`<li>` grouping.
+   - Accessible WCAG-AA contrast, `:focus-visible` outlines, `aria-live`/`aria-busy` updates, and `prefers-reduced-motion` support.
+   - On-demand Three.js (`r128`) lazy-loading with pinned SHA-384 Subresource Integrity (SRI) and deterministic WebGL disposal.
 
-1. Frontend Interface
-Built with vanilla JavaScript and deployed on Vercel. Features a responsive UI and dynamic WebGL rendering using Three.js to provide spatial context to explanations.
+2. **Backend API (`backend/`)**
+   Modular Express 5 server deployed on Vercel Serverless Functions (`server.js` + `src/`):
+   - `src/config.js` — environment configuration, limits, and multi-origin CORS allowlist.
+   - `src/schemas/explain.js` — whitespace normalization, SHA-256 cache key hashing (scoped by model & prompt version), and runtime payload validation.
+   - `src/services/cache.js` — optional Upstash Redis caching and per-IP rate limiting with a bounded in-memory fallback.
+   - `src/services/explainer.js` — Groq SDK integration with separated `system`/`user` prompt roles, explicit timeouts, and bounded `Retry-After` retries.
+   - `src/routes/explain.js` — `GET /api/health` and `POST /api/explain`.
 
-2. Backend API
-An Express server deployed on Vercel Serverless Functions. Handles prompt engineering, payload validation, and data routing.
+3. **Security & Reliability**
+   - Rate limiting (`429` + `Retry-After`), baseline security headers, JSON-only error responses (`400`/`413`/`500`), and schema-validated cache reads/writes.
+   - Request cancellation timeout and in-flight guard prevent duplicate or out-of-order submissions.
 
-3. AI Integration
-Powered by the Groq API. The pipeline forces strict JSON schema generation to categorize topics into spatial dimensions for the rendering engine.
+## Environment Variables
 
-4. Distributed Caching
-Integrates Upstash Redis as an in memory caching layer. Drastically reduces network latency and API usage by serving repeated queries instantly.
+Copy `backend/.env.example` to `backend/.env` and fill in your credentials:
 
-## Technical Highlights
-
-+ Structured Data Pipelines
-The backend bypasses flat text generation by forcing the LLM to output rigid JSON. This allows the frontend to dynamically mount specific WebGL geometries based on the spatial classification of the topic.
-
-+ Memory Management
-The Three.js rendering loop includes aggressive garbage collection and canvas disposal to prevent memory leaks during client sessions.
-
-+ Serverless Optimization
-Bypasses cold start latency issues and redundant API costs through a globally distributed Redis cache.
+| Variable | Required | Default | Description |
+| :--- | :---: | :--- | :--- |
+| `GROQ_API_KEY` | Yes | — | Groq API key for generating explanations |
+| `GROQ_MODEL` | No | `openai/gpt-oss-20b` | Model identifier passed to Groq |
+| `GROQ_TIMEOUT_MS` | No | `8000` | Per-attempt Groq timeout in milliseconds |
+| `UPSTASH_REDIS_REST_URL` | No | — | Upstash Redis REST URL (enables shared cache & rate limit) |
+| `UPSTASH_REDIS_REST_TOKEN` | No | — | Upstash Redis REST token |
+| `REDIS_TIMEOUT_MS` | No | `2000` | Per-call Redis timeout in milliseconds |
+| `PORT` | No | `8080` | Local Express server port |
+| `FRONTEND_ORIGIN` | No | `http://localhost:5500,http://127.0.0.1:5500` | Comma-separated allowed CORS origins |
+| `RATE_LIMIT_MAX_REQUESTS` | No | `20` | Max requests per IP per 60-second window |
 
 ## Getting Started
 
-To run this project locally you will need Node.js and API keys for Groq and Upstash Redis.
+1. Clone the repository.
+2. Install backend dependencies and configure env vars:
+   ```bash
+   cd backend
+   npm install
+   cp .env.example .env
+   ```
+3. Run the backend locally:
+   ```bash
+   npm run dev
+   ```
+4. Serve the `frontend/` folder on `http://localhost:5500` (e.g., VS Code Live Server or `python3 -m http.server 5500 -d frontend`). On `localhost` / `127.0.0.1`, the frontend automatically targets `http://localhost:8080/api/explain`.
 
-1. Clone the repository
-2. Navigate to the backend directory
-3. Create a .env file with your API credentials
-4. Run npm install followed by npm run dev
-5. Serve the frontend folder using a local web server
+## Verification
 
-## Development Trajectory
+```bash
+cd backend
+npm run check
+npm test
+```
 
-This project serves as a foundational architecture bridge transitioning from standard web environments to spatial computing. Future development focuses entirely on C++ hardware integration and memory management for XR engines.
+## License
+
+Released under the [MIT License](./LICENSE).
