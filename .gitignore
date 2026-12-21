@@ -1,0 +1,20 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies & logs
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# Build & deployment artifacts
+dist/
+coverage/
+.vercel/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
