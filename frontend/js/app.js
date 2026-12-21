@@ -1,4 +1,9 @@
-const API_URL = 'https://syllabus-explainer-backend.vercel.app/api/explain';
+const isLocalHost =
+  window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+const API_URL = isLocalHost
+  ? 'http://localhost:8080/api/explain'
+  : 'https://syllabus-explainer-backend.vercel.app/api/explain';
+const REQUEST_TIMEOUT_MS = 20_000;
 const input = document.querySelector('#topic-input');
 const explainButton = document.querySelector('#explain-button');
 const resultContent = document.querySelector('#result-content');
@@ -10,24 +15,41 @@ const threeContainer = document.getElementById('three-container');
 let currentRenderer = null;
 let animationFrameId = null;
 let currentCamera = null;
+let activeController = null;
+let copyResetTimer = null;
+let hasRenderedExplanation = false;
+let lastExplanationHtml = '';
 
 input.addEventListener('input', () => {
   characterCount.textContent = `${input.value.length.toLocaleString()} / 12,000`;
-  hideError();
+  if (!errorMessage.hidden) hideError();
 });
 
 input.addEventListener('keydown', (event) => {
-  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') explainTopic();
+  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+    event.preventDefault();
+    explainTopic();
+  }
 });
 
 explainButton.addEventListener('click', explainTopic);
 copyButton.addEventListener('click', async () => {
-  await navigator.clipboard.writeText(resultContent.innerText);
-  copyButton.textContent = 'Copied';
-  setTimeout(() => { copyButton.textContent = 'Copy answer'; }, 1600);
+  try {
+    await navigator.clipboard.writeText(resultContent.innerText);
+    copyButton.textContent = 'Copied';
+  } catch {
+    copyButton.textContent = 'Copy failed';
+  }
+  if (copyResetTimer) clearTimeout(copyResetTimer);
+  copyResetTimer = setTimeout(() => {
+    copyButton.textContent = 'Copy answer';
+    copyResetTimer = null;
+  }, 1600);
 });
 
 async function explainTopic() {
+  if (activeController) return;
+
   const text = input.value.trim();
   if (!text) {
     showError('Add a lecture topic or passage so I know what to explain.');
@@ -35,37 +57,83 @@ async function explainTopic() {
     return;
   }
 
+  hideError();
   setLoading(true);
+
+  const controller = new AbortController();
+  activeController = controller;
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
   try {
     const response = await fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text })
+      body: JSON.stringify({ text }),
+      signal: controller.signal,
     });
-    
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Something went wrong.');
-    
 
-    const explanationText = data.explanation || 'No explanation generated. Please try again.';
-    renderExplanation(explanationText);
-    
-    if (threeContainer) {
-      mount3DEnvironment(data.spatial_flag);
+    const contentType = response.headers.get('content-type') || '';
+    let data = null;
+    if (contentType.includes('application/json')) {
+      try {
+        data = await response.json();
+      } catch {
+        data = null;
+      }
     }
-    
+
+    if (!response.ok) {
+      throw new Error(data?.error || 'Could not generate an explanation right now. Please try again.');
+    }
+
+    const explanationText =
+      typeof data?.explanation === 'string' && data.explanation.trim()
+        ? data.explanation
+        : 'No explanation generated. Please try again.';
+    renderExplanation(explanationText);
+
+    if (threeContainer) {
+      try {
+        mount3DEnvironment(data?.spatial_flag);
+      } catch {
+        threeContainer.style.display = 'none';
+      }
+    }
   } catch (error) {
-    showError(error.message.includes('Failed to fetch')
-      ? 'The backend is not running. Start it with “npm run dev” in the backend folder.'
-      : error.message);
+    restoreAfterError();
+    if (error?.name === 'AbortError') {
+      showError('The request timed out. Please try again in a moment.');
+    } else if (error?.message?.includes('Failed to fetch') || error?.name === 'TypeError') {
+      showError('Could not reach the explanation service. Check your connection and try again.');
+    } else {
+      showError(error?.message || 'Something went wrong. Please try again.');
+    }
   } finally {
+    clearTimeout(timeoutId);
+    activeController = null;
     setLoading(false);
+  }
+}
+
+function restoreAfterError() {
+  if (hasRenderedExplanation && lastExplanationHtml) {
+    resultContent.className = 'result-content';
+    resultContent.innerHTML = lastExplanationHtml;
+    copyButton.hidden = false;
+  } else {
+    resultContent.className = 'result-content empty-state';
+    resultContent.innerHTML =
+      '<div class="empty-icon" aria-hidden="true">!</div><p>We could not load an explanation.</p><span>Check the message below and try again.</span>';
+    copyButton.hidden = true;
   }
 }
 
 function renderExplanation(text) {
   resultContent.classList.remove('empty-state');
-  resultContent.innerHTML = formatExplanation(text);
+  const html = formatExplanation(text);
+  resultContent.innerHTML = html;
+  lastExplanationHtml = html;
+  hasRenderedExplanation = true;
   copyButton.hidden = false;
   resultContent.scrollTop = 0;
 }
